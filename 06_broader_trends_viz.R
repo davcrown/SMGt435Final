@@ -40,7 +40,9 @@ theme_ump <- function() {
 
 # --- Load 2026 Outputs --------------------------------------------------------
 pitches <- readRDS(file.path(DATA_DIR, "pitches_scored_2026.rds"))
-m_ump   <- readRDS(file.path(DATA_DIR, "hgam_models_2026.rds"))$m_ump
+# Umpire-specific HGAMs fit separately for left- and right-handed batters (03d)
+ump_models <- list(L = readRDS(file.path("models", "gam_ump_LHB_2026.rds"))$model,
+                   R = readRDS(file.path("models", "gam_ump_RHB_2026.rds"))$model)
 dp_ump  <- readRDS(file.path(DATA_DIR, "dp_value_table_ump_2026.rds"))
 
 if (!"game_id" %in% names(pitches) && "game_pk" %in% names(pitches)) {
@@ -147,25 +149,32 @@ mean_zone_ht    <- mean(pitches$strike_zone_top - pitches$strike_zone_bottom, na
 stopifnot(is.finite(mean_zone_ht))
 ball_r_norm     <- ball_radius / mean_zone_ht
 
-qual_umps <- intersect(as.character(ump_stats$hp_umpire), levels(m_ump$model$hp_umpire))
+qual_umps <- as.character(ump_stats$hp_umpire)
 
 var_grid <- expand_grid(
+  stand     = c("L", "R"),
   plate_x   = seq(-1.4, 1.4, length.out = 70),
   norm_z    = seq(-0.35, 1.35, length.out = 70),
-  hp_umpire = factor(qual_umps, levels = levels(m_ump$model$hp_umpire))
+  hp_umpire = factor(qual_umps, levels = levels(pitches$hp_umpire))
 ) |>
   mutate(
     hvb       = mean(pitches$hvb, na.rm = TRUE),
     ivb       = mean(pitches$ivb, na.rm = TRUE),
-    stand     = factor("R",   levels = levels(m_ump$model$stand)),
-    p_throws  = factor("R",   levels = levels(m_ump$model$p_throws)),
-    count_str = factor("0-0", levels = levels(m_ump$model$count_str))
+    p_throws  = factor("R",   levels = levels(pitches$p_throws)),
+    count_str = factor("0-0", levels = levels(pitches$count_str))
   )
 
-var_grid$p_ump <- as.numeric(predict(m_ump, newdata = var_grid, type = "response"))
+var_grid$p_ump <- NA_real_
+for (side in c("L", "R")) {
+  i <- var_grid$stand == side
+  var_grid$p_ump[i] <- as.numeric(predict(ump_models[[side]], newdata = var_grid[i, ], type = "response"))
+}
 
 spatial_var <- var_grid |>
-  group_by(plate_x, norm_z) |>
+  mutate(panel = if_else(stand == "L",
+                         "Left-handed batters (inside = right)",
+                         "Right-handed batters (inside = left)")) |>
+  group_by(panel, plate_x, norm_z) |>
   summarise(
     mean_miss = mean(p_ump, na.rm = TRUE),
     sd_miss   = sd(p_ump, na.rm = TRUE),
@@ -189,17 +198,18 @@ p3 <- ggplot(spatial_var, aes(x = plate_x, y = norm_z, fill = sd_miss)) +
   scale_y_continuous(breaks = c(0, 0.5, 1), labels = c("Bottom", "Middle", "Top")) +
   scale_x_continuous(breaks = c(-1, -0.708, 0, 0.708, 1),
                      labels = c("-1.0", "Edge", "0", "Edge", "1.0")) +
+  facet_wrap(~ panel) +
   labs(
     title    = "Where Umpire Scouting Matters Most",
-    subtitle = "Between-umpire SD in HGAM predicted miss probability (RHP vs. RHB, 0-0, avg. movement)",
+    subtitle = "Between-umpire SD in predicted miss probability, from umpire-specific HGAMs fit per batter side\n(RHP, 0-0, avg. movement). Catcher's view.",
     x        = "Horizontal location (ft from center of plate)",
     y        = "Height within batter's ABS zone"
   ) +
   theme_ump() +
-  theme(panel.grid = element_blank())
+  theme(panel.grid = element_blank(), panel.spacing = unit(1.5, "lines"))
 
 ggsave(file.path(OUTPUT_DIR, "03_spatial_umpire_variance.png"), p3,
-       width = 7.2, height = 6.2, dpi = 300, bg = "white")
+       width = 12, height = 6.2, dpi = 300, bg = "white")
 
 # ==============================================================================
 # PLOT 4: Count-Based Umpire Bias (False Strikes vs. False Balls by Count)
