@@ -150,7 +150,7 @@ saveRDS(ev_summary,     data_path("ext_ev_summary_2026.rds"))
 
 # --- 5. Threshold frontier figure ---------------------------------------------------------
 # Challenge iff p > dV / (Delta RE + dV), where dV is the value of the challenge at stake
-library(ggplot2)
+source("R/plot_style.R")
 dp_ump   <- res$ump$table
 T_max    <- max(dp_ump$pitches_remaining)
 early_dv <- dp_ump |> filter(pitches_remaining == T_max)
@@ -161,10 +161,10 @@ frontier_df <- expand_grid(delta_re = seq(0.03, 0.70, length.out = 200), state =
   mutate(p_threshold = states[state] / (delta_re + states[state]))
 p5 <- ggplot(frontier_df, aes(delta_re, p_threshold, color = state)) +
   geom_line(linewidth = 1.1) +
-  scale_color_manual(values = setNames(c("#1c5cab", "#eb6834", "#52514e"), names(states)), name = NULL) +
-  scale_y_continuous(labels = scales::percent_format(accuracy = 1), limits = c(0, 1)) +
+  scale_color_manual(values = setNames(c(blue_main, accent, ink_2), names(states)), name = NULL) +
+  scale_y_continuous(labels = percent_format(accuracy = 1), limits = c(0, 1)) +
   labs(title = "Extension: run-value challenge threshold",
        subtitle = "Challenge when P(overturn) exceeds the curve, p* = dV / (Delta RE + dV)",
        x = "Count-flip run swing (Delta RE)", y = "Minimum overturn probability") +
   theme_minimal(base_size = 11) + theme(legend.position = "top")
-ggsave(file.path("output", "ext_challenge_frontier.png"), p5, width = 9, height = 5.5, dpi = 300, bg = "white")
+save_fig("ext_challenge_frontier.png", p5, 9, 5.5)

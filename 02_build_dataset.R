@@ -41,14 +41,12 @@ model_df <- data_2026$pitch |>
     norm_z = (plate_z - strike_zone_bottom) / (strike_zone_top - strike_zone_bottom),  # 0 = bottom, 1 = top
 
     # ABS zone: any part of the ball touching the zone at mid-plate
-    in_zone = abs(plate_x) <= ABS_EDGE_X &
-      plate_z >= strike_zone_bottom - BALL_RADIUS &
-      plate_z <= strike_zone_top + BALL_RADIUS,
+    in_zone   = abs_in_zone(plate_x, plate_z, strike_zone_bottom, strike_zone_top),
+    dist_edge = abs_edge_dist(plate_x, plate_z, strike_zone_bottom, strike_zone_top),
 
-    # Signed distance to the ABS border (ft): negative = inside the zone
+    # Which border is nearest: the sides, or the top / bottom
     dx_edge   = abs(plate_x) - ABS_EDGE_X,
     dz_edge   = pmax(plate_z - (strike_zone_top + BALL_RADIUS), (strike_zone_bottom - BALL_RADIUS) - plate_z),
-    dist_edge = if_else(in_zone, pmax(dx_edge, dz_edge), sqrt(pmax(dx_edge, 0)^2 + pmax(dz_edge, 0)^2)),
     edge_side = factor(if_else(dx_edge > dz_edge, "side",
                                if_else(plate_z > (strike_zone_top + strike_zone_bottom) / 2, "top", "bottom"))),
 

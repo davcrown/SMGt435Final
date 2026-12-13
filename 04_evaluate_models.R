@@ -64,7 +64,7 @@ comparisons <- tribble(
 
 # Same comparison restricted to borderline pitches (within 2 in of the ABS edge),
 # where challenge decisions are made
-bl <- abs(test_df$dist_edge) <= 2 / 12
+bl <- abs(test_df$dist_edge) <= BORDERLINE_FT
 comparisons_borderline <- comparisons |> select(question, model, reference) |>
   rowwise() |>
   mutate(as_tibble(as.list(ll_diff_ci(test_df$called_strike[bl], preds[[model]][bl], preds[[reference]][bl],
@@ -77,11 +77,11 @@ by_side <- lapply(names(preds)[-1], \(nm) test_df |> mutate(p = preds[[nm]]) |> 
 
 cat(sprintf("\n== Held-out games (%d pitches, %d games, from %s) ==\n",
             nrow(test_df), n_distinct(test_df$game_id), min(test_df$game_date)))
-print(results |> mutate(across(where(is.numeric), \(x) signif(x, 5))), width = Inf)
+print_rounded(results, 5, signif, width = Inf)
 cat("\n== Called-strike log-loss change (negative = first model better), game-bootstrap 95% CI ==\n")
-print(comparisons |> mutate(across(where(is.numeric), \(x) round(x, 5))), width = Inf)
+print_rounded(comparisons, 5, width = Inf)
 cat("\n== Same, borderline pitches only (within 2 in of the ABS edge) ==\n")
-print(comparisons_borderline |> mutate(across(where(is.numeric), \(x) round(x, 5))), width = Inf)
+print_rounded(comparisons_borderline, 5, width = Inf)
 cat("\n== Held-out results by batter side ==\n")
 print(by_side |> pivot_wider(names_from = stand, values_from = c(n, log_loss, auc)), width = Inf)
 

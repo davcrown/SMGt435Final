@@ -21,6 +21,7 @@
 #    teams' real success rate.
 
 source("R/common.R")
+source("R/challenge_policy.R")
 
 pitches <- readRDS(data_path("pitches_scored_2026.rds"))
 train   <- pitches |> filter(!is_test)
@@ -36,8 +37,8 @@ CHUNK   <- 800
 B       <- 1000
 umps    <- levels(pitches$hp_umpire)
 
-mods <- list(league = lapply(load_split("cs_league"), `[[`, "model"),
-             ump    = lapply(load_split("cs_ump"),    `[[`, "model"))
+mods <- list(league = load_split_models("cs_league"),
+             ump    = load_split_models("cs_ump"))
 predict_link <- function(m, nd) as.numeric(predict(m, nd, type = "link"))
 
 # --- Surfaces on the true-location grid, at reference conditions ----------------------
@@ -87,12 +88,6 @@ grid_pos <- function(v, grid) {
 bilinear <- function(get, ix, iz)
   (1 - ix$w) * (1 - iz$w) * get(ix$i, iz$i) + ix$w * (1 - iz$w) * get(ix$i + 1, iz$i) +
   (1 - ix$w) * iz$w * get(ix$i, iz$i + 1) + ix$w * iz$w * get(ix$i + 1, iz$i + 1)
-abs_call <- function(x, z, zb, zt) abs(x) <= ABS_EDGE_X & z >= zb - BALL_RADIUS & z <= zt + BALL_RADIUS
-edge_dist <- function(x, z, zb, zt) {   # signed distance to the ABS border (ft), negative inside
-  dx <- abs(x) - ABS_EDGE_X
-  dz <- pmax(z - (zt + BALL_RADIUS), (zb - BALL_RADIUS) - z)
-  if_else(dx <= 0 & dz <= 0, pmax(dx, dz), sqrt(pmax(dx, 0)^2 + pmax(dz, 0)^2))
-}
 
 # d: one batter side's pitches with x_seen, z_seen, zone limits, call, offsets, umpire index
 posterior_chunk <- function(d, side, sigma_ft) {
@@ -103,7 +98,7 @@ posterior_chunk <- function(d, side, sigma_ft) {
   ix <- grid_pos(x, GRID_X); iz <- grid_pos((z - zb) / (zt - zb), GRID_Z)
   s  <- surf[[side]]
   strike <- d$strike[g]
-  wrong  <- abs_call(x, z, zb, zt) != strike
+  wrong  <- abs_in_zone(x, z, zb, zt) != strike
   w0     <- rep(LAT$phi, n) * bilinear(\(a, b) s$prior[cbind(a, b)], ix, iz)
   lik <- function(eta) { p <- plogis(eta); if_else(strike, p, 1 - p) }
   L_league <- lik(bilinear(\(a, b) s$league[cbind(a, b)], ix, iz) + d$off_league[g])
@@ -124,9 +119,9 @@ challenge_probs <- function(sigma_in, data = test, e = eps) {
                          off_league, off_ump, u = match(as.character(hp_umpire), umps))
   # If no candidate location on the +/-3.5 sigma lattice crosses the ABS border
   # (beyond 3.5 * sqrt(2) sigma), the posterior is exactly 0 or 1
-  seen_wrong <- abs_call(d$x_seen, d$z_seen, d$zb, d$zt) != d$strike
+  seen_wrong <- abs_in_zone(d$x_seen, d$z_seen, d$zb, d$zt) != d$strike
   out  <- cbind(league = as.numeric(seen_wrong), ump = as.numeric(seen_wrong))
-  near <- abs(edge_dist(d$x_seen, d$z_seen, d$zb, d$zt)) <= 5 * sigma_ft
+  near <- abs(abs_edge_dist(d$x_seen, d$z_seen, d$zb, d$zt)) <= 5 * sigma_ft
   for (side in c("L", "R")) {
     idx <- which(near & d$stand == side)
     for (ch in split(idx, ceiling(seq_along(idx) / CHUNK)))
@@ -139,27 +134,8 @@ challenge_probs <- function(sigma_in, data = test, e = eps) {
 tg_key <- paste(test$game_id, test$chal_team_id, sep = "_")
 tg_id  <- match(tg_key, unique(tg_key))
 tg_game <- test$game_id[match(seq_len(max(tg_id)), tg_id)]
-pos    <- ave(seq_along(tg_id), tg_id, FUN = seq_along)
-n_tg   <- max(tg_id); L <- max(pos)
-to_seq <- function(v, fill) { M <- matrix(fill, n_tg, L); M[cbind(tg_id, pos)] <- v; M }
-MISS   <- to_seq(test$ump_missed, 0)
-STRIKE <- to_seq(as.integer(test$orig_called_str), 0)
-
-# Threshold policy with the rule's cap; returns per-team-game counts for every tau
-run_policy <- function(p) {
-  P  <- to_seq(p, -Inf)
-  K  <- length(TAUS)
-  ch <- matrix(2L, n_tg, K)
-  used <- hits <- used_str <- hits_str <- matrix(0, n_tg, K)
-  for (j in seq_len(L)) {
-    go  <- outer(P[, j], TAUS, ">=") & ch > 0
-    hit <- go & MISS[, j] == 1
-    used <- used + go; hits <- hits + hit
-    used_str <- used_str + go * STRIKE[, j]; hits_str <- hits_str + hit * STRIKE[, j]
-    ch <- ch - (go & !hit)
-  }
-  list(used = used, hits = hits, used_str = used_str, hits_str = hits_str)
-}
+tgs    <- team_game_layout(tg_id, test$ump_missed, test$orig_called_str)
+n_tg   <- tgs$n_tg
 
 # Per-team-game counts at the threshold that gives mean usage U (linear
 # interpolation between neighbouring thresholds)
@@ -207,7 +183,7 @@ boot_diff <- function(a, b, seed = 2026) {
 evaluate_sigma <- function(sigma_in) {
   t0 <- Sys.time()
   p   <- challenge_probs(sigma_in)
-  res <- list(league = run_policy(p[, "league"]), ump = run_policy(p[, "ump"]))
+  res <- list(league = run_policy(tgs, p[, "league"], TAUS), ump = run_policy(tgs, p[, "ump"], TAUS))
   curve <- lapply(names(res), \(src) tibble(sigma = sigma_in, info = src, tau = TAUS,
     challenges = colMeans(res[[src]]$used), correct = colMeans(res[[src]]$hits),
     success = colSums(res[[src]]$hits) / pmax(colSums(res[[src]]$used), 1))) |> bind_rows()
@@ -244,16 +220,16 @@ curves      <- bind_rows(c(lapply(grid_runs, `[[`, "curve"), list(head_run$curve
 vs_actual   <- bind_rows(c(lapply(grid_runs, `[[`, "vs_actual"), list(head_run$vs_actual))) |> distinct()
 
 cat("\n== Matched-usage comparison (umpire-specific minus league-average) ==\n")
-print(matched_all |> mutate(across(where(is.numeric), \(x) round(x, 4))), width = Inf, n = Inf)
+print_rounded(matched_all, 4, width = Inf, n = Inf)
 cat("\n== League-average policy minus teams' real challenges, at real usage ==\n")
-print(vs_actual |> mutate(across(where(is.numeric), \(x) round(x, 4))), width = Inf)
+print_rounded(vs_actual, 4, width = Inf)
 
 # --- Where to challenge: P(overturn) over seen locations at reference conditions -------
 # Average zone limits; league model and the umpires with the widest and tightest
 # called zone near the ABS border (by their mean called-strike probability within
 # 2 in of the border, at reference conditions).
 zb0 <- mean(pitches$strike_zone_bottom); zt0 <- mean(pitches$strike_zone_top)
-ring <- abs(edge_dist(grid_df$plate_x, zb0 + grid_df$norm_z * (zt0 - zb0), zb0, zt0)) <= 2 / 12
+ring <- abs(abs_edge_dist(grid_df$plate_x, zb0 + grid_df$norm_z * (zt0 - zb0), zb0, zt0)) <= BORDERLINE_FT
 map_grid <- expand_grid(stand = c("L", "R"), call = c("Called strike", "Called ball"),
                         plate_x = seq(-1.3, 1.3, by = 0.02), norm_z = seq(-0.4, 1.4, by = 0.02))
 ring_m <- to_matrix(ring)
