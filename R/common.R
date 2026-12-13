@@ -16,6 +16,16 @@ ZONE_HALF_WIDTH <- 17 / 2 / 12          # half the plate width
 BALL_RADIUS     <- 1.45 / 12
 ABS_EDGE_X      <- ZONE_HALF_WIDTH + BALL_RADIUS   # a strike if any part of the ball touches the zone
 ABS_PLANE_Y     <- 17 / 24              # ABS judges the pitch at mid-plate (8.5 in)
+BORDERLINE_FT   <- 2 / 12               # "borderline" = within 2 in of the ABS border
+
+# ABS call (TRUE = strike) for a ball centered at (x, z), zone limits zb..zt
+abs_in_zone <- function(x, z, zb, zt) abs(x) <= ABS_EDGE_X & z >= zb - BALL_RADIUS & z <= zt + BALL_RADIUS
+# Signed distance to the ABS border (ft): negative = inside the zone
+abs_edge_dist <- function(x, z, zb, zt) {
+  dx <- abs(x) - ABS_EDGE_X
+  dz <- pmax(z - (zt + BALL_RADIUS), (zb - BALL_RADIUS) - z)
+  if_else(dx <= 0 & dz <= 0, pmax(dx, dz), sqrt(pmax(dx, 0)^2 + pmax(dz, 0)^2))
+}
 
 # --- Train/test split ------------------------------------------------------------
 TRAIN_SHARE <- 2 / 3   # share of games (by date) used for fitting; later games are the test set
@@ -72,6 +82,7 @@ fit_cached <- function(name, formula, data) {
 }
 load_model <- function(name) readRDS(model_path(name))
 load_split <- function(prefix) list(L = load_model(paste0(prefix, "_LHB")), R = load_model(paste0(prefix, "_RHB")))
+load_split_models <- function(prefix) lapply(load_split(prefix), `[[`, "model")   # list(L =, R =) of gam objects
 
 # Predicted probability; `m` is one model or a list(L =, R =) of per-batter-side models
 predict_p <- function(m, newdata) {
@@ -119,3 +130,7 @@ ll_diff_ci <- function(y, p, p_ref, game_id, B = 1000, seed = 2026) {
   c(ll_change = sum(d) / sum(n), ci_low = quantile(boot, 0.025, names = FALSE),
     ci_high = quantile(boot, 0.975, names = FALSE))
 }
+
+# Prints a table with every numeric column rounded (f = round or signif)
+print_rounded <- function(df, digits, f = round, ...)
+  print(df |> mutate(across(where(is.numeric), \(x) f(x, digits))), ...)

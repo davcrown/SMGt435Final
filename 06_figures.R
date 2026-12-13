@@ -2,25 +2,9 @@
 # Paper figures, saved to output/.
 
 source("R/common.R")
-suppressPackageStartupMessages({ library(ggplot2); library(scales) })
+source("R/plot_style.R")
 has_repel <- requireNamespace("ggrepel", quietly = TRUE)
 
-ink <- "#0b0b0b"; ink_2 <- "#52514e"; muted <- "#898781"; accent <- "#eb6834"; blue_main <- "#1c5cab"
-theme_ump <- function() {
-  theme_minimal(base_size = 11) +
-    theme(plot.background  = element_rect(fill = "white", color = NA),
-          panel.grid.minor = element_blank(),
-          panel.grid.major = element_line(color = "#ecebe8", linewidth = 0.35),
-          plot.title       = element_text(face = "bold", color = ink, size = 13.5),
-          plot.subtitle    = element_text(color = ink_2, size = 9.5, margin = margin(b = 10)),
-          plot.caption     = element_text(color = muted, size = 8, hjust = 0),
-          axis.title       = element_text(color = ink_2, size = 9.5),
-          axis.text        = element_text(color = muted, size = 8.5),
-          legend.title     = element_text(color = ink, size = 9, face = "bold"),
-          legend.text      = element_text(color = ink_2, size = 8.5),
-          plot.title.position = "plot")
-}
-save_fig <- function(file, p, w, h) ggsave(file.path("output", file), p, width = w, height = h, dpi = 300, bg = "white")
 side_panel <- function(stand) if_else(stand == "L", "Left-handed batters (inside = right)", "Right-handed batters (inside = left)")
 
 pitches  <- readRDS(data_path("pitches_scored_2026.rds"))
@@ -36,7 +20,7 @@ zone_axes <- list(scale_y_continuous(breaks = c(0, 0.5, 1), labels = c("Bottom",
 # Umpire summary (umpires with 15+ games); borderline = within 2 in of the ABS edge
 MIN_GAMES <- 15
 ump_stats <- pitches |>
-  mutate(is_borderline = abs(dist_edge) <= 2 / 12) |>
+  mutate(is_borderline = abs(dist_edge) <= BORDERLINE_FT) |>
   group_by(hp_umpire) |>
   summarise(games          = n_distinct(game_id),
             miss_rate_all  = mean(ump_missed),
@@ -87,7 +71,7 @@ p2 <- ggplot(ump_stats, aes(miss_rate_all, overturn_rate)) +
 save_fig("02_selection_bias_check.png", add_labels(p2, ink_2), 9, 5.8)
 
 # --- Fig 3: where umpires disagree most --------------------------------------------
-ump_models <- lapply(load_split("cs_ump"), `[[`, "model")
+ump_models <- load_split_models("cs_ump")
 var_grid <- expand_grid(stand = c("L", "R"),
                         plate_x = seq(-1.4, 1.4, length.out = 70), norm_z = seq(-0.35, 1.35, length.out = 70),
                         hp_umpire = factor(as.character(ump_stats$hp_umpire), levels = levels(pitches$hp_umpire))) |>
@@ -101,7 +85,7 @@ p3 <- ggplot(spatial_var, aes(plate_x, norm_z, fill = sd_strike)) +
   geom_raster(interpolate = TRUE) +
   abs_rect(ink_2, 0.4) +
   annotate("rect", xmin = -ZONE_HALF_WIDTH, xmax = ZONE_HALF_WIDTH, ymin = 0, ymax = 1, fill = NA, color = ink, linewidth = 0.85) +
-  scale_fill_gradientn(colours = c("#fcfcfb", "#fde0c5", "#f6a97a", "#eb6834", "#9e2a1c"),
+  scale_fill_gradientn(colours = c("#fcfcfb", accent_light, "#f6a97a", "#eb6834", "#9e2a1c"),
                        labels = percent_format(accuracy = 0.5), name = "Between-Umpire\nSD of P(strike)") +
   coord_fixed(ratio = zone_ht, xlim = c(-1.4, 1.4), ylim = c(-0.35, 1.35), expand = FALSE) +
   zone_axes +
@@ -114,7 +98,7 @@ save_fig("03_spatial_umpire_variance.png", p3, 12, 6.2)
 
 # --- Fig 4: count bias on borderline pitches ------------------------------------------
 count_trends <- pitches |>
-  filter(abs(dist_edge) <= 2 / 12) |>
+  filter(abs(dist_edge) <= BORDERLINE_FT) |>
   mutate(count_str = factor(paste0(balls, "-", strikes),
                             levels = c("0-0", "1-0", "2-0", "3-0", "0-1", "1-1", "2-1", "3-1", "0-2", "1-2", "2-2", "3-2"))) |>
   group_by(count_str) |>
@@ -158,7 +142,7 @@ p5 <- ggplot(curve_head, aes(challenges, success, color = info)) +
 save_fig("05_challenge_success_curve.png", p5, 9, 5.5)
 
 # --- Fig 6: effective called zone by batter side ------------------------------------------
-cs_models <- lapply(load_split("cs_league"), `[[`, "model")
+cs_models <- load_split_models("cs_league")
 grid <- expand_grid(stand = c("L", "R"), plate_x = seq(-1.5, 1.5, length.out = 121),
                     norm_z = seq(-0.5, 1.5, length.out = 121)) |>
   at_reference(pitches)
@@ -187,7 +171,7 @@ gain <- chal$matched |> filter(info == "ump") |>
 p7 <- ggplot(gain, aes(sigma, d_success)) +
   geom_hline(yintercept = 0, color = muted, linewidth = 0.5) +
   geom_vline(xintercept = chal$sigma_head, linetype = "dashed", color = muted, linewidth = 0.5) +
-  geom_ribbon(aes(ymin = d_success_lo, ymax = d_success_hi), fill = "#fde0c5", alpha = 0.8) +
+  geom_ribbon(aes(ymin = d_success_lo, ymax = d_success_hi), fill = accent_light, alpha = 0.8) +
   geom_line(color = accent, linewidth = 1) + geom_point(color = accent, size = 2) +
   facet_wrap(~ usage) +
   scale_y_continuous(labels = percent_format(accuracy = 0.1, style_positive = "plus")) +

@@ -2,7 +2,7 @@
 # Runs the pipeline in order, each script in a fresh R session so stale objects
 # from .RData or earlier scripts can't leak in.
 #   Rscript run_all.R        # everything
-#   Rscript run_all.R 04     # start from 04_score_and_evaluate.R
+#   Rscript run_all.R 04     # start from 04_evaluate_models.R
 #
 # 03 fits only models that aren't already saved in models/; a full refit takes
 # ~2-3 h, almost all of it the umpire-specific models. The run-value extension
