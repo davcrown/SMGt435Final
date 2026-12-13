@@ -44,7 +44,7 @@ For a challenged pitch, the recorded call is the final call, after any overturn.
 \text{miss}_i = \mathbb{1}\{C_i \neq \text{ABS}(x_i, z_i)\}
 ```
 
-6.5% of taken pitches are misses. We label every taken pitch against the ABS zone, not only the challenged ones. Challenges are a selected sample: teams challenge pitches they already believe were missed, so an umpire's overturn rate reflects how teams choose challenges as much as how accurate the umpire is.
+6.5% of taken pitches are misses. We label every taken pitch against the ABS zone, not only the challenged ones. Challenges are a selected sample: teams challenge pitches they already believe were missed, so overturn rates are far higher than miss rates, and with about 90 challenges per umpire a season they are a noisy measure of any one umpire's accuracy. Labeling every taken pitch avoids both problems.
 
 A team may challenge only calls against it: the batting team challenges called strikes and the fielding team challenges called balls. Every taken pitch can therefore be challenged by exactly one team, which we record from the half-inning and the game's home and away teams. In the data every challenge of a called strike was made by the batting team and every challenge of a called ball by the fielding team.
 
