@@ -55,17 +55,21 @@ p1 <- ggplot(ump_stats, aes(zone_bias, miss_rate_edge)) +
   theme_ump()
 save_fig("01_umpire_archetypes.png", add_labels(p1, ink), 9.5, 6)
 
-# --- Fig 2: overturn rate is a biased measure of accuracy --------------------------
-r_val <- cor(ump_stats$miss_rate_all, ump_stats$overturn_rate, use = "complete.obs")
+# --- Fig 2: overturn rate tracks accuracy, but noisily ------------------------------
+# Scatter left after the fit, compared with binomial sampling error alone
+r_val   <- cor(ump_stats$miss_rate_all, ump_stats$overturn_rate, use = "complete.obs")
+ov_fit  <- lm(overturn_rate ~ miss_rate_all, data = ump_stats)
+resid_sd <- sd(resid(ov_fit))
+binom_sd <- with(ump_stats, sqrt(mean(overturn_rate * (1 - overturn_rate) / challenges, na.rm = TRUE)))
 p2 <- ggplot(ump_stats, aes(miss_rate_all, overturn_rate)) +
   geom_smooth(method = "lm", formula = y ~ x, se = TRUE, color = blue_main, fill = "#cde2fb", linewidth = 0.8) +
   geom_point(aes(size = challenges), color = ink, alpha = 0.75) +
   scale_x_continuous(labels = percent_format(accuracy = 0.5)) +
   scale_y_continuous(labels = percent_format(accuracy = 1)) +
   scale_size_continuous(range = c(2, 6), name = "Challenges Faced") +
-  labs(title = "Why Challenged-Only Overturn Rates Distort Umpire Accuracy",
-       subtitle = sprintf("%s alignment between true miss rate and overturn rate (r = %.2f); challenges are a selected sample",
-                          if (abs(r_val) < 0.3) "Weak" else if (abs(r_val) < 0.6) "Moderate" else "Strong", r_val),
+  labs(title = "Overturn Rates Track Umpire Accuracy, but Noisily",
+       subtitle = sprintf("r = %.2f between true miss rate and overturn rate. Scatter around the line (SD %.1f pts) is about what\nsampling error alone gives with each umpire's challenges (%.1f pts): too noisy to rank individual umpires.",
+                          r_val, 100 * resid_sd, 100 * binom_sd),
        x = "True Miss Rate (All Taken Pitches)", y = "ABS Overturn Rate (Challenged Pitches Only)") +
   theme_ump()
 save_fig("02_selection_bias_check.png", add_labels(p2, ink_2), 9, 5.8)
