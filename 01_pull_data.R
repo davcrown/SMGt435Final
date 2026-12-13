@@ -1,3 +1,7 @@
+# 01_pull_data.R
+# Downloads every 2026 regular-season pitch (MLB Stats API, via sabRmetrics)
+# and the home-plate umpire of each game. Both are cached in data/.
+
 library(sabRmetrics)
 library(parallel)
 library(jsonlite)
