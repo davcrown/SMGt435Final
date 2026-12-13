@@ -17,16 +17,20 @@ BALL_RADIUS     <- 1.45 / 12
 ABS_EDGE_X      <- ZONE_HALF_WIDTH + BALL_RADIUS   # a strike if any part of the ball touches the zone
 ABS_PLANE_Y     <- 17 / 24              # ABS judges the pitch at mid-plate (8.5 in)
 
+# --- Train/test split ------------------------------------------------------------
+TRAIN_SHARE <- 2 / 3   # share of games (by date) used for fitting; later games are the test set
+
 # --- Model specification ------------------------------------------------------
-# Every miss model shares these smooths; the variants differ only in what is
-# added (handedness, umpire terms) and which pitches they are fit on.
+# Every model shares these smooths; the variants differ only in what is added
+# (handedness, umpire terms) and which pitches they are fit on. Location terms
+# are additive with the rest, which 05_challenge_decisions.R relies on.
 ZONE_TERM <- "te(plate_x, norm_z, bs = c('cr', 'cr'), k = c(10, 10))"
 MOVE_TERM <- "te(hvb, ivb, bs = c('cr', 'cr'), k = c(6, 6))"
 ump_terms <- function(n_umps) c(
   "s(hp_umpire, bs = 're')",
   sprintf("ti(plate_x, norm_z, hp_umpire, bs = c('cr', 'cr', 're'), k = c(6, 6, %d))", n_umps)
 )
-gam_formula <- function(..., response = "ump_missed") {
+gam_formula <- function(..., response = "called_strike") {
   as.formula(paste(response, "~", paste(c(...), collapse = " + ")), env = globalenv())
 }
 fit_gam <- function(formula, data) {
@@ -90,7 +94,7 @@ at_reference <- function(grid, ref) {
 # --- Held-out scoring ---------------------------------------------------------
 log_loss_vec <- function(y, p) { p <- pmin(pmax(p, 1e-15), 1 - 1e-15); -(y * log(p) + (1 - y) * log(1 - p)) }
 auc <- function(y, p) {   # Mann-Whitney U
-  r <- rank(p); n1 <- sum(y == 1); n0 <- sum(y == 0)
+  r <- rank(p); n1 <- as.numeric(sum(y == 1)); n0 <- as.numeric(sum(y == 0))   # numeric: n1 * n0 overflows integers
   (sum(r[y == 1]) - n1 * (n1 + 1) / 2) / (n1 * n0)
 }
 calib_error <- function(y, p, bins = 20) {   # expected calibration error over quantile bins

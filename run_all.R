@@ -5,15 +5,17 @@
 #   Rscript run_all.R 04     # start from 04_score_and_evaluate.R
 #
 # 03 fits only models that aren't already saved in models/; a full refit takes
-# ~4-5 h, almost all of it the umpire-specific models. 07 (robustness checks)
-# is optional and is not run here.
+# ~2-3 h, almost all of it the umpire-specific models. The run-value extension
+# (extensions/challenge_run_value.R) is optional and is not run here. The old
+# random-split pipeline is archived in legacy/random_split_pipeline/.
 
 scripts <- c("01_pull_data.R",          # Stats API pitches + home-plate umpires
              "02_build_dataset.R",      # taken pitches, ABS labels, train/test split
-             "03_fit_models.R",         # all GAMs (cached)
-             "04_score_and_evaluate.R", # P(miss) for every pitch + held-out comparison
-             "05_challenge_ev.R",       # run expectancy, challenge DP, policy evaluation
-             "06_figures.R")
+             "03_fit_models.R",         # called-strike GAMs (cached)
+             "04_evaluate_models.R",    # P(called strike) for every pitch + held-out comparison
+             "05_challenge_decisions.R",# perception model, challenge policies, matched comparison
+             "06_figures.R",
+             "07_extreme_umpires.R")    # does umpire information help more with extreme zones?
 
 args  <- commandArgs(trailingOnly = TRUE)
 from  <- if (length(args)) sprintf("%02d", as.integer(args[1])) else "01"
